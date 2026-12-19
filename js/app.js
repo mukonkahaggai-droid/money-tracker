@@ -70,8 +70,8 @@
   const settingsOp = (patch) => ({ store: 'settings', put: Object.assign({}, S.settings, patch) });
 
   // ---------- money-in celebration ----------
-  // A green line runs once around the edge of the screen, then "Let's go!" pops up in the middle.
-  // It never blocks the screen: taps go straight through, and it clears itself after about 2.6 seconds.
+  // A shiny rainbow line travels slowly round the edge of the screen with a bright tip, then
+  // "Let's go!" comes up on frosted glass. Taps go straight through; a tap anywhere ends it early.
   const CHEERS_BUSINESS = [
     'Another client paid. Book the next one.',
     '{w} is growing. Keep shooting.',
@@ -80,7 +80,53 @@
     'One more for {w}. Keep building.',
   ];
   const CHEERS_PERSONAL = ['Money in. Nice one.', 'Your pot is growing. Keep it up.'];
+  const DRAW_MS = 3200;   // time for the line to go all the way round
+  const SHOW_MS = 7000;   // how long the whole thing stays
   let cheerTimer = null, cheerTurn = 0;
+
+  /** Read the phone's safe areas (status bar, notch, home bar) in CSS pixels. */
+  function safeAreas() {
+    const p = document.createElement('div');
+    p.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
+    document.body.appendChild(p);
+    const cs = getComputedStyle(p), out = { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
+    p.remove();
+    return out;
+  }
+
+  /**
+   * The shape of the screen edge. On an iPhone 11 (or XR) opened from the home screen, the app is
+   * drawn right up to the glass, so the line follows the real rounded corners and dips round the
+   * notch. Elsewhere it is a rounded rectangle just inside the edge.
+   */
+  function screenShape(w, h) {
+    const safe = safeAreas();
+    const iphone11 = /iPhone/.test(navigator.userAgent) && Math.min(screen.width, screen.height) === 414 && Math.max(screen.width, screen.height) === 896;
+    const underStatusBar = safe.top >= 40 && h >= screen.height - 2; // full screen, notch is ours
+    const shape = { radius: safe.bottom > 0 ? 40 : 24, notch: null };
+    if (iphone11) shape.radius = 41.5; // iPhone 11 screen corner radius in points
+    if (iphone11 && underStatusBar && w < h) shape.notch = { width: 230, height: 32, outer: 7, inner: 20 };
+    return shape;
+  }
+
+  function edgePath(w, h, shape, inset) {
+    const i = inset, x0 = i, y0 = i, x1 = w - i, y1 = h - i;
+    const R = Math.max(4, shape.radius - i), cx = w / 2;
+    let d = 'M' + cx + ' ' + y1 + ' L' + (x0 + R) + ' ' + y1 + ' A' + R + ' ' + R + ' 0 0 1 ' + x0 + ' ' + (y1 - R) +
+      ' L' + x0 + ' ' + (y0 + R) + ' A' + R + ' ' + R + ' 0 0 1 ' + (x0 + R) + ' ' + y0;
+    const n = shape.notch;
+    if (n) {
+      const nL = (w - n.width) / 2 - i, nR = (w + n.width) / 2 + i, nB = n.height + i, a = n.outer, b = n.inner;
+      d += ' L' + (nL - a) + ' ' + y0 + ' A' + a + ' ' + a + ' 0 0 1 ' + nL + ' ' + (y0 + a) +
+        ' L' + nL + ' ' + (nB - b) + ' A' + b + ' ' + b + ' 0 0 0 ' + (nL + b) + ' ' + nB +
+        ' L' + (nR - b) + ' ' + nB + ' A' + b + ' ' + b + ' 0 0 0 ' + nR + ' ' + (nB - b) +
+        ' L' + nR + ' ' + (y0 + a) + ' A' + a + ' ' + a + ' 0 0 1 ' + (nR + a) + ' ' + y0;
+    }
+    d += ' L' + (x1 - R) + ' ' + y0 + ' A' + R + ' ' + R + ' 0 0 1 ' + x1 + ' ' + (y0 + R) +
+      ' L' + x1 + ' ' + (y1 - R) + ' A' + R + ' ' + R + ' 0 0 1 ' + (x1 - R) + ' ' + y1 + ' Z';
+    return d;
+  }
+
   function celebrate(amount, wallet) {
     const old = document.getElementById('cheer');
     if (old) old.remove();
@@ -88,20 +134,47 @@
     const biz = wallet && wallet.type === 'business';
     const list = biz ? CHEERS_BUSINESS : CHEERS_PERSONAL;
     const line = list[cheerTurn++ % list.length].replace(/\{w\}/g, wallet ? wallet.name : '');
-    const w = window.innerWidth, h = window.innerHeight, inset = 4, r = 22;
-    const rw = w - inset * 2, rh = h - inset * 2;
-    const perim = Math.round(2 * (rw + rh - 4 * r) + 2 * Math.PI * r);
+    const w = window.innerWidth, h = window.innerHeight;
+    const d = edgePath(w, h, screenShape(w, h), 3);
+    const stops = ['#FF3B6B', '#FF9F1C', '#FFE74C', '#3DDC84', '#2EC5FF', '#7B61FF', '#FF4FD8', '#FF3B6B']
+      .map((c, k, arr) => '<stop offset="' + (k / (arr.length - 1)) + '" stop-color="' + c + '"/>').join('');
     const el = document.createElement('div');
     el.id = 'cheer';
     el.className = 'cheer';
-    el.setAttribute('aria-live', 'polite');
+    el.style.setProperty('--draw', DRAW_MS + 'ms');
     el.innerHTML =
+      '<div class="cheer-dim"></div>' +
       '<svg class="cheer-edge" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true">' +
-      '<rect x="' + inset + '" y="' + inset + '" width="' + rw + '" height="' + rh + '" rx="' + r + '" pathLength="' + perim + '" style="stroke-dasharray:' + perim + ';stroke-dashoffset:' + perim + '"/></svg>' +
-      '<div class="cheer-card"><div class="cheer-amt">+' + fmt(amount) + '</div><div class="cheer-title">Let\'s go!</div><div class="cheer-line">' + esc(line) + '</div></div>';
+      '<defs><linearGradient id="cheer-rainbow" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + w + '" y2="' + h + '">' + stops + '</linearGradient>' +
+      '<filter id="cheer-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter></defs>' +
+      '<g class="cheer-hue">' +
+      '<path class="cheer-glow" d="' + d + '" stroke="url(#cheer-rainbow)" filter="url(#cheer-glow)"/>' +
+      '<path class="cheer-line" d="' + d + '" stroke="url(#cheer-rainbow)"/>' +
+      '</g>' +
+      '<path class="cheer-tip" d="' + d + '"/>' +
+      '</svg>' +
+      '<div class="cheer-card" role="status"><div class="cheer-amt">+' + fmt(amount) + '</div><div class="cheer-title">Let\'s go!</div><div class="cheer-line-text">' + esc(line) + '</div></div>';
     document.body.appendChild(el);
-    if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) { /* not allowed */ } }
-    cheerTimer = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 2600);
+
+    // Lengths are only known once the shape is on screen.
+    const L = el.querySelector('.cheer-line').getTotalLength();
+    el.querySelectorAll('.cheer-line, .cheer-glow').forEach((p) => { p.style.strokeDasharray = L; p.style.strokeDashoffset = L; });
+    const tip = el.querySelector('.cheer-tip'), TIP = 46;
+    tip.style.strokeDasharray = TIP + ' ' + (L * 2);
+    tip.style.setProperty('--tip-from', TIP + 'px');
+    tip.style.setProperty('--tip-to', (TIP - L) + 'px');
+    tip.style.strokeDashoffset = TIP;
+    requestAnimationFrame(() => el.classList.add('go'));
+
+    if (navigator.vibrate) { try { navigator.vibrate([20, 60, 30]); } catch (e) { /* not allowed */ } }
+    const end = () => {
+      clearTimeout(cheerTimer);
+      document.removeEventListener('pointerdown', end, true);
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 600);
+    };
+    setTimeout(() => document.addEventListener('pointerdown', end, true), 400);
+    cheerTimer = setTimeout(end, SHOW_MS);
   }
 
   // ---------- toast ----------
@@ -117,6 +190,7 @@
   // ---------- sheet (bottom panel) with phone back-button support ----------
   let sheetOpen = false, popWaiter = null;
   function openSheet(html) {
+    toastEl.hidden = true; // a "Saved" message must not sit on top of the sheet
     sheetEl.innerHTML = '<div class="sheet-body' + (sheetOpen ? '' : ' opening') + '" role="dialog" aria-modal="true">' + html + '</div>';
     sheetEl.hidden = false;
     document.body.style.overflow = 'hidden';
@@ -161,6 +235,7 @@
   function render() {
     if (!S) return;
     const r = route();
+    openRow = null; drag = null; // the screen is redrawn, so no row stays swiped open
     if (!(r.name === 'settings' && r.parts[1] === 'wallet')) WD = null; // drop unsaved wallet edits when leaving
     const tab ={ split: 'moves', moves: 'moves', history: 'history', review: 'review', settings: 'settings' }[r.name] || 'home';
     document.querySelectorAll('.tabs a').forEach((a) => (a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
@@ -197,8 +272,9 @@
     const sub = [showDate ? fmtDate(t.date) : '', !ctxWallet && S.wallets.length > 1 ? L.wallet(t.walletId) : '', acct, t.note].filter(Boolean).join(' · ');
     // green for money in, navy with "−" for spending, grey for moves between my own accounts
     const amt = eff ? '<span class="amt money ' + (eff > 0 ? 'pos' : 'spend') + '">' + signed(eff) + '</span>' : '<span class="amt money tr-amt">' + fmt(t.amount) + '</span>';
-    return '<li><button class="item" type="button" data-txn="' + t.id + '"><span class="ic ' + ic + '">' + sym + '</span><span class="main"><div class="t1">' + esc(title) + '</div><div class="t2">' + esc(sub) + '</div></span>' + amt + '</button></li>';
+    return '<li class="swipe"><button class="swipe-del" type="button" data-del="' + t.id + '" tabindex="-1">Delete</button><button class="item" type="button" data-txn="' + t.id + '"><span class="ic ' + ic + '">' + sym + '</span><span class="main"><div class="t1">' + esc(title) + '</div><div class="t2">' + esc(sub) + '</div></span>' + amt + '</button></li>';
   }
+  const HINT = '<p class="hint">Tap a transaction to change it. Swipe it left to delete.</p>';
   const sortTxns = (list) => list.sort((a, b) => (a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : a.date < b.date ? 1 : -1));
 
   function accountsCard(bal, title) {
@@ -247,7 +323,7 @@
 
     const recent = sortTxns(S.txns.filter((x) => M.inWallet(x, w.id))).slice(0, 8);
     html += '<section class="card"><h2>Recent <small><a href="#/history?wallet=' + w.id + '">See all</a></small></h2>' +
-      (recent.length ? '<ul class="list">' + recent.map((x) => txnRow(x, w.id, true)).join('') + '</ul>' : '<p class="empty">Nothing recorded in ' + esc(w.name) + ' yet.<br>Tap the blue + to add one.</p>') + '</section>';
+      (recent.length ? '<ul class="list">' + recent.map((x) => txnRow(x, w.id, true)).join('') + '</ul>' + HINT : '<p class="empty">Nothing recorded in ' + esc(w.name) + ' yet.<br>Tap the blue + to add one.</p>') + '</section>';
 
     if (w.type === 'personal') {
       html += '<section class="card"><h2>Spending this month <small>' + fmt(sum.out) + '</small></h2>' + hbars(sum.top, sum.out, 6) + '</section>';
@@ -273,9 +349,79 @@
   }
 
   view.addEventListener('click', (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      e.preventDefault();
+      const id = del.dataset.del;
+      if (confirmDelete(id)) deleteTxn(id); else closeSwipe();
+      return;
+    }
     const b = e.target.closest('[data-txn]');
-    if (b) openTxnSheet({ txnId: b.dataset.txn });
+    if (!b) { closeSwipe(); return; }
+    if (swipedAt && Date.now() - swipedAt < 400) return; // the tap that ended a swipe
+    if (openRow && openRow.isConnected) { closeSwipe(); return; } // first tap just closes an open row
+    openRow = null;
+    openTxnSheet({ txnId: b.dataset.txn });
   });
+
+  /** Ask first only when deleting also undoes split moves. A plain delete has Undo instead. */
+  function confirmDelete(id) {
+    const t = S.txns.find((x) => x.id === id);
+    if (!t) return false;
+    if (t.splitId) return confirm('Remove this transfer and mark that part of the split as not moved?');
+    const split = S.splits.find((s) => s.txnId === id);
+    const moved = split ? split.lines.filter((l) => l.txnId).length : 0;
+    if (moved) return confirm('This also removes its split and the ' + moved + ' transfer' + (moved > 1 ? 's' : '') + ' you ticked. Delete?');
+    return true;
+  }
+
+  // ---------- swipe a transaction left to show Delete ----------
+  const SWIPE_W = 92;
+  let openRow = null, swipedAt = 0, drag = null;
+  function closeSwipe() {
+    if (!openRow) return;
+    openRow.style.transform = '';
+    openRow.classList.remove('swiped');
+    openRow = null;
+  }
+  view.addEventListener('pointerdown', (e) => {
+    const row = e.target.closest('.item[data-txn]');
+    if (!row || e.button > 0) return;
+    if (openRow && openRow !== row) closeSwipe();
+    drag = { row, x: e.clientX, y: e.clientY, base: row === openRow ? -SWIPE_W : 0, dx: 0, on: false };
+  });
+  view.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; } // scrolling
+      if (Math.abs(dx) < 10) return;
+      drag.on = true;
+      drag.row.classList.add('dragging');
+      try { drag.row.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    }
+    drag.dx = dx;
+    const x = Math.max(-SWIPE_W - 30, Math.min(0, drag.base + dx));
+    drag.row.style.transform = 'translateX(' + x + 'px)';
+  });
+  function endDrag() {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (!d.on) return;
+    d.row.classList.remove('dragging');
+    swipedAt = Date.now();
+    if (d.base + d.dx < -SWIPE_W / 2) {
+      d.row.style.transform = 'translateX(' + -SWIPE_W + 'px)';
+      d.row.classList.add('swiped');
+      openRow = d.row;
+    } else {
+      d.row.style.transform = '';
+      d.row.classList.remove('swiped');
+      if (openRow === d.row) openRow = null;
+    }
+  }
+  view.addEventListener('pointerup', endDrag);
+  view.addEventListener('pointercancel', endDrag);
 
   // ---------- ADD / EDIT TRANSACTION ----------
   function defaultsFor(walletId, type) {
@@ -452,8 +598,7 @@
       body.querySelector('#save').onclick = () => { readInputs(body); save(); };
       const del = body.querySelector('#del');
       if (del) del.onclick = async () => {
-        if (lineTx) { if (!confirm('Remove this transfer and mark that part of the split as not moved?')) return; }
-        else if (moved) { if (!confirm('This also removes its split and the ' + moved + ' transfer' + (moved > 1 ? 's' : '') + ' you ticked. Delete?')) return; }
+        if (!confirmDelete(editing.id)) return;
         await closeSheet();
         deleteTxn(editing.id);
       };
@@ -671,7 +816,7 @@
         if (t.date !== day) { if (day) out += '</ul></section>'; day = t.date; out += '<div class="day">' + fmtDate(t.date) + '</div><section class="card" style="padding-top:2px;padding-bottom:2px"><ul class="list">'; }
         out += txnRow(t, H.wallet || null, false);
       }
-      html += out + '</ul></section>';
+      html += out + '</ul></section>' + HINT;
       if (list.length > H.limit) html += '<button type="button" class="btn block" id="more">Show more (' + (list.length - H.limit) + ' left)</button>';
     }
     el.innerHTML = html;

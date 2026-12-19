@@ -1,5 +1,5 @@
 /* Offline support: the whole app is cached on first visit, so it opens with no data bundle. */
-const CACHE = 'money-tracker-v6';
+const CACHE = 'money-tracker-v8';
 const SHELL = ['./', 'index.html', 'styles.css', 'js/model.js', 'js/db.js', 'js/pdf.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
