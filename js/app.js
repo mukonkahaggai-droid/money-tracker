@@ -82,7 +82,7 @@
   // ---------- sheet (bottom panel) with phone back-button support ----------
   let sheetOpen = false, popWaiter = null;
   function openSheet(html) {
-    sheetEl.innerHTML = '<div class="sheet-body" role="dialog" aria-modal="true">' + html + '</div>';
+    sheetEl.innerHTML = '<div class="sheet-body' + (sheetOpen ? '' : ' opening') + '" role="dialog" aria-modal="true">' + html + '</div>';
     sheetEl.hidden = false;
     document.body.style.overflow = 'hidden';
     if (!sheetOpen) { history.pushState({ sheet: true }, ''); sheetOpen = true; }
@@ -121,7 +121,7 @@
     return { parts, name: parts[0] || 'home', q: Object.fromEntries(new URLSearchParams(qs || '')) };
   }
   function setTitle(text, color) {
-    document.getElementById('title').innerHTML = '<span class="dot" style="background:' + esc(color || '#D49C09') + '"></span>' + esc(text);
+    document.getElementById('title').innerHTML = '<span class="dot" style="background:' + esc(color || '#1D5FD1') + '"></span>' + esc(text);
   }
   function render() {
     if (!S) return;
@@ -160,7 +160,8 @@
     const title = t.client ? cat + ' · ' + t.client : cat;
     const acct = t.type === 'transfer' ? L.account(t.accountId) + ' → ' + L.account(t.toAccountId) : L.account(t.accountId);
     const sub = [showDate ? fmtDate(t.date) : '', !ctxWallet && S.wallets.length > 1 ? L.wallet(t.walletId) : '', acct, t.note].filter(Boolean).join(' · ');
-    const amt = eff ? '<span class="amt money ' + cls(eff) + '">' + signed(eff) + '</span>' : '<span class="amt money">' + fmt(t.amount) + '</span>';
+    // green for money in, navy with "−" for spending, grey for moves between my own accounts
+    const amt = eff ? '<span class="amt money ' + (eff > 0 ? 'pos' : 'spend') + '">' + signed(eff) + '</span>' : '<span class="amt money tr-amt">' + fmt(t.amount) + '</span>';
     return '<li><button class="item" type="button" data-txn="' + t.id + '"><span class="ic ' + ic + '">' + sym + '</span><span class="main"><div class="t1">' + esc(title) + '</div><div class="t2">' + esc(sub) + '</div></span>' + amt + '</button></li>';
   }
   const sortTxns = (list) => list.sort((a, b) => (a.date === b.date ? (b.createdAt || 0) - (a.createdAt || 0) : a.date < b.date ? 1 : -1));
@@ -191,7 +192,7 @@
     let html = '';
 
     if (!S.txns.length && S.accounts.every((a) => !a.opening)) {
-      html += '<section class="card"><h2>Welcome</h2><p class="small muted" style="margin:0 0 12px">Start by entering how much is in each account today. Then tap the gold + to record money in or out.</p><a class="btn primary block" href="#/settings/accounts">Enter starting balances</a></section>';
+      html += '<section class="card"><h2>Welcome</h2><p class="small muted" style="margin:0 0 12px">Start by entering how much is in each account today. Then tap the blue + to record money in or out.</p><a class="btn primary block" href="#/settings/accounts">Enter starting balances</a></section>';
     }
 
     const pend = pendingSplits();
@@ -202,7 +203,7 @@
     }
 
     html += '<section class="card navy"><div class="row"><b>' + esc(w.name) + '</b><span class="muted small">' + MONTHS_LONG[new Date().getMonth()] + ' so far</span></div>' +
-      '<div class="grid3" style="margin-top:12px">' + stat('Money in', sum.in, 'pos') + stat('Money out', sum.out, 'neg') + stat('Net', sum.net, cls(sum.net), true) + '</div>' +
+      '<div class="grid3" style="margin-top:12px">' + stat('Money in', sum.in, 'pos') + stat('Money out', sum.out, 'spend') + stat('Net', sum.net, cls(sum.net), true) + '</div>' +
       (w.type === 'business' ? '<div class="small muted" style="margin-top:10px">Paid you ' + fmt(sum.paidOwner) + ' this month</div>' : '') + '</section>';
 
     if (w.type === 'personal') html += goalCard(bal);
@@ -211,7 +212,7 @@
 
     const recent = sortTxns(S.txns.filter((x) => M.inWallet(x, w.id))).slice(0, 8);
     html += '<section class="card"><h2>Recent <small><a href="#/history?wallet=' + w.id + '">See all</a></small></h2>' +
-      (recent.length ? '<ul class="list">' + recent.map((x) => txnRow(x, w.id, true)).join('') + '</ul>' : '<p class="empty">Nothing recorded in ' + esc(w.name) + ' yet.<br>Tap the gold + to add one.</p>') + '</section>';
+      (recent.length ? '<ul class="list">' + recent.map((x) => txnRow(x, w.id, true)).join('') + '</ul>' : '<p class="empty">Nothing recorded in ' + esc(w.name) + ' yet.<br>Tap the blue + to add one.</p>') + '</section>';
 
     if (w.type === 'personal') {
       html += '<section class="card"><h2>Spending this month <small>' + fmt(sum.out) + '</small></h2>' + hbars(sum.top, sum.out, 6) + '</section>';
@@ -514,7 +515,7 @@
       return '<label class="send' + (l.done ? ' done' : '') + '"><input type="checkbox" data-line="' + l.id + '"' + (l.done ? ' checked' : '') + '><div><div class="what">' + what + '</div><div class="why">' + why + '</div></div></label>';
     }).join('') + '</section>';
     html += '<div class="stack">';
-    if (left) html += '<button type="button" class="btn gold block" id="all-done">I\'ve sent them all</button>';
+    if (left) html += '<button type="button" class="btn accent block" id="all-done">I\'ve sent them all</button>';
     if (!moved) html += '<button type="button" class="btn block" id="adjust">Change this split</button>';
     html += '<a class="btn block" href="#/moves">Back to To move</a></div>';
     html += '<p class="small muted" style="margin:14px 4px">Ticking a line records the transfer and updates both account balances. Untick to undo it.</p>';
@@ -555,7 +556,7 @@
     const doneList = S.splits.filter((s) => !M.pendingLines(s).length).sort((a, b) => (b.date > a.date ? 1 : -1)).slice(0, 15);
     const card = (s) => {
       const p = M.pendingLines(s), left = p.reduce((a, l) => a + l.amount, 0);
-      return '<li><a class="item" href="#/split/' + s.id + '" style="text-decoration:none;color:inherit"><span class="ic ' + (p.length ? 'tr' : 'in') + '">' + (p.length ? p.length : '✓') + '</span><span class="main"><div class="t1">' + fmt(s.total) + (s.client ? ' · ' + esc(s.client) : '') + '</div><div class="t2">' + fmtDate(s.date) + ' · ' + esc(L.wallet(s.walletId)) + ' · ' + (p.length ? fmt(left) + ' left, ' + (s.lines.length - p.length) + ' of ' + s.lines.length + ' done' : 'all moved') + '</div></span><span class="amt">›</span></a></li>';
+      return '<li><a class="item" href="#/split/' + s.id + '" style="text-decoration:none;color:inherit"><span class="ic ' + (p.length ? 'todo' : 'in') + '">' + (p.length ? p.length : '✓') + '</span><span class="main"><div class="t1">' + fmt(s.total) + (s.client ? ' · ' + esc(s.client) : '') + '</div><div class="t2">' + fmtDate(s.date) + ' · ' + esc(L.wallet(s.walletId)) + ' · ' + (p.length ? fmt(left) + ' left, ' + (s.lines.length - p.length) + ' of ' + s.lines.length + ' done' : 'all moved') + '</div></span><span class="amt">›</span></a></li>';
     };
     let html = '<div class="section-title">Not finished</div><section class="card">' + (pend.length ? '<ul class="list">' + pend.map(card).join('') + '</ul>' : '<p class="empty">Nothing to move. Every split is done.</p>') + '</section>';
     if (doneList.length) html += '<div class="section-title">Finished</div><section class="card"><ul class="list">' + doneList.map(card).join('') + '</ul></section>';
@@ -624,7 +625,7 @@
     if (!el) return;
     const list = filteredTxns();
     const tot = totalsFor(list);
-    let html = '<section class="card"><div class="grid3">' + stat('Money in', tot.in, 'pos') + stat('Money out', tot.out, 'neg') + stat('Net', tot.net, cls(tot.net), true) + '</div>' +
+    let html = '<section class="card"><div class="grid3">' + stat('Money in', tot.in, 'pos') + stat('Money out', tot.out, 'spend') + stat('Net', tot.net, cls(tot.net), true) + '</div>' +
       '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn sm" id="csv"' + (list.length ? '' : ' disabled') + '>Export CSV</button><button type="button" class="btn sm" id="pdf"' + (list.length ? '' : ' disabled') + '>Export PDF</button></div>' +
       '<div class="small muted" style="margin-top:8px">' + list.length + ' transaction' + (list.length === 1 ? '' : 's') + (H.wallet ? ' · totals for ' + esc(L.wallet(H.wallet)) : ' · transfers not counted in totals') + '</div></section>';
     if (!list.length) html += '<section class="card"><p class="empty">No transactions match.</p></section>';
@@ -685,8 +686,8 @@
     for (const w of walletsOrdered()) {
       const s = M.walletSummary(S, w.id, from, t);
       html += '<section class="card"><h2><span><span class="sw" style="display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:' + esc(w.color) + '"></span>' + esc(w.name) + '</span></h2>' +
-        '<div class="grid3">' + stat('In', s.in, 'pos') + stat('Out', s.out, 'neg') + stat('Net', s.net, cls(s.net), true) + '</div>' +
-        (w.type === 'business' ? '<div class="row" style="margin-top:12px;padding:10px;background:var(--gold-soft);border-radius:10px"><span class="small"><b>' + esc(w.name) + ' paid you</b></span><b class="money">' + fmt(s.paidOwner) + '</b></div>' : '') +
+        '<div class="grid3">' + stat('In', s.in, 'pos') + stat('Out', s.out, 'spend') + stat('Net', s.net, cls(s.net), true) + '</div>' +
+        (w.type === 'business' ? '<div class="row callout"><span class="small"><b>' + esc(w.name) + ' paid you</b></span><b class="money">' + fmt(s.paidOwner) + '</b></div>' : '') +
         '<div class="small muted" style="margin:12px 0 2px;font-weight:700">Top spending</div>' +
         (s.top.length ? s.top.slice(0, 3).map(([id, v], i) => '<div class="row small" style="padding:4px 0"><span>' + (i + 1) + '. ' + esc(L.category(id)) + '</span><b class="money">' + fmt(v) + '</b></div>').join('') : '<div class="small muted">No spending this week.</div>') +
         '</section>';
@@ -699,7 +700,7 @@
     }
     const pend = pendingSplits();
     html += '<section class="card"><h2>Unfinished splits <small>' + M.pendingCount(S.splits) + ' transfers</small></h2>' +
-      (pend.length ? '<ul class="list">' + pend.map((s) => { const p = M.pendingLines(s); return '<li><a class="item" href="#/split/' + s.id + '" style="text-decoration:none;color:inherit"><span class="ic tr">' + p.length + '</span><span class="main"><div class="t1">' + fmt(p.reduce((a, l) => a + l.amount, 0)) + ' to move</div><div class="t2">' + fmtDate(s.date) + ' · ' + fmt(s.total) + (s.client ? ' from ' + esc(s.client) : '') + '</div></span><span class="amt">›</span></a></li>'; }).join('') + '</ul>' : '<p class="empty" style="padding:8px">All splits are finished. 👍</p>') + '</section>';
+      (pend.length ? '<ul class="list">' + pend.map((s) => { const p = M.pendingLines(s); return '<li><a class="item" href="#/split/' + s.id + '" style="text-decoration:none;color:inherit"><span class="ic todo">' + p.length + '</span><span class="main"><div class="t1">' + fmt(p.reduce((a, l) => a + l.amount, 0)) + ' to move</div><div class="t2">' + fmtDate(s.date) + ' · ' + fmt(s.total) + (s.client ? ' from ' + esc(s.client) : '') + '</div></span><span class="amt">›</span></a></li>'; }).join('') + '</ul>' : '<p class="empty" style="padding:8px">All splits are finished. 👍</p>') + '</section>';
     return html;
   }
   function monthHTML() {
@@ -710,7 +711,7 @@
     const s = M.walletSummary(S, w.id, from, to);
     let html = '<div class="chips" style="margin-bottom:10px">' + walletsOrdered().map((x) => '<button type="button" class="chip" data-rw="' + x.id + '" aria-pressed="' + (x.id === w.id) + '"><span class="sw" style="background:' + esc(x.color) + '"></span>' + esc(x.name) + '</button>').join('') + '</div>';
     html += '<div class="row" style="margin-bottom:10px"><button type="button" class="btn sm" data-mstep="-1" aria-label="Previous month">‹</button><b>' + MONTHS_LONG[m - 1] + ' ' + y + '</b><button type="button" class="btn sm" data-mstep="1" aria-label="Next month"' + (R.month >= M.today().slice(0, 7) ? ' disabled' : '') + '>›</button></div>';
-    html += '<section class="card navy"><div class="grid3">' + stat('Money in', s.in, 'pos') + stat('Money out', s.out, 'neg') + stat('Net', s.net, cls(s.net), true) + '</div>' + (w.type === 'business' ? '<div class="small muted" style="margin-top:10px">Paid you ' + fmt(s.paidOwner) + '</div>' : '') + '</section>';
+    html += '<section class="card navy"><div class="grid3">' + stat('Money in', s.in, 'pos') + stat('Money out', s.out, 'spend') + stat('Net', s.net, cls(s.net), true) + '</div>' + (w.type === 'business' ? '<div class="small muted" style="margin-top:10px">Paid you ' + fmt(s.paidOwner) + '</div>' : '') + '</section>';
     // daily bars, grouped by week so they stay readable on a phone
     const weeks = [];
     for (let d = 1; d <= last; d += 7) {
@@ -730,20 +731,20 @@
     html += '<section class="card"><h2>Last 6 months</h2>' + barsSVG(months) + legend() + '</section>';
     return html;
   }
-  const legend = () => '<div class="legend"><span><i style="background:#157A4A"></i>Money in</span><span><i style="background:#D49C09"></i>Money out</span></div>';
+  const legend = () => '<div class="legend"><span><i class="l-in"></i>Money in</span><span><i class="l-out"></i>Money out</span></div>';
   function barsSVG(items) {
     const Wd = 340, Ht = 170, top = 16, base = 140, left = 4;
     const max = Math.max(1, ...items.flatMap((i) => [i.in, i.out]));
     const slot = (Wd - left * 2) / items.length, bw = Math.min(22, slot * 0.32);
-    let g = '<line x1="0" y1="' + base + '" x2="' + Wd + '" y2="' + base + '" stroke="#DCE2EC"/>';
+    let g = '<line x1="0" y1="' + base + '" x2="' + Wd + '" y2="' + base + '" class="c-axis"/>';
     items.forEach((it, i) => {
       const cx = left + slot * i + slot / 2;
       const hIn = ((base - top) * it.in) / max, hOut = ((base - top) * it.out) / max;
-      g += '<rect x="' + (cx - bw - 1) + '" y="' + (base - hIn) + '" width="' + bw + '" height="' + hIn + '" rx="3" fill="#157A4A"><title>In ' + fmt(it.in) + '</title></rect>';
-      g += '<rect x="' + (cx + 1) + '" y="' + (base - hOut) + '" width="' + bw + '" height="' + hOut + '" rx="3" fill="#D49C09"><title>Out ' + fmt(it.out) + '</title></rect>';
-      g += '<text x="' + cx + '" y="' + (base + 16) + '" text-anchor="middle" font-size="11" fill="#5B6273">' + esc(it.label) + '</text>';
+      g += '<rect x="' + (cx - bw - 1) + '" y="' + (base - hIn) + '" width="' + bw + '" height="' + hIn + '" rx="3" class="c-in"><title>In ' + fmt(it.in) + '</title></rect>';
+      g += '<rect x="' + (cx + 1) + '" y="' + (base - hOut) + '" width="' + bw + '" height="' + hOut + '" rx="3" class="c-out"><title>Out ' + fmt(it.out) + '</title></rect>';
+      g += '<text x="' + cx + '" y="' + (base + 16) + '" text-anchor="middle" font-size="11" class="c-text">' + esc(it.label) + '</text>';
     });
-    g += '<text x="' + left + '" y="11" font-size="10" fill="#5B6273">max ' + fmt(max) + '</text>';
+    g += '<text x="' + left + '" y="11" font-size="10" class="c-text">max ' + fmt(max) + '</text>';
     return '<svg class="chart" viewBox="0 0 ' + Wd + ' ' + Ht + '" role="img" aria-label="Bar chart of money in and out">' + g + '</svg>';
   }
 
@@ -768,8 +769,32 @@
       row('#/settings/categories', 'Categories', S.categories.length + ' categories') +
       row('#/settings/goal', 'Emergency fund goal', g.target ? fmt(g.target) + ' in ' + esc(L.account(g.accountId) || '—') : 'Not set') +
       row('#/settings/data', 'Backup, restore and export', S.settings.lastBackup ? 'Last backup ' + fmtDate(M.isoDate(new Date(S.settings.lastBackup)), false) : 'No backup yet') +
-      '</ul></section><p class="small muted" style="text-align:center">Money Tracker · everything is saved on this device · works offline<br>Amounts in Zambian kwacha (ZMW)</p>';
+      '</ul></section>' +
+      '<section class="card"><h2>Appearance</h2><div class="seg" role="group" aria-label="Appearance">' +
+      [['system', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => '<button type="button" data-theme-pref="' + k + '" aria-pressed="' + (themePref() === k) + '">' + l + '</button>').join('') +
+      '</div><p class="small muted" style="margin:8px 2px 0">"Match phone" follows your phone\'s dark mode setting.</p></section>' +
+      '<p class="small muted" style="text-align:center">Money Tracker · everything is saved on this device · works offline<br>Amounts in Zambian kwacha (ZMW)</p>';
+    view.querySelectorAll('[data-theme-pref]').forEach((b) => (b.onclick = () => { setThemePref(b.dataset.themePref); viewSettingsMain(); }));
   }
+
+  // ---------- light / dark ----------
+  // A setting for this phone only, so it is kept outside the backup file.
+  const THEME_KEY = 'mt-theme';
+  const darkQuery = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+  function themePref() { try { return localStorage.getItem(THEME_KEY) || 'system'; } catch (e) { return 'system'; } }
+  function applyTheme() {
+    const p = themePref();
+    const dark = p === 'dark' || (p === 'system' && darkQuery && darkQuery.matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    const meta = document.querySelector('meta[name=theme-color]');
+    if (meta) meta.setAttribute('content', dark ? '#0A1222' : '#0F1C38');
+  }
+  function setThemePref(p) {
+    try { if (p === 'system') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, p); } catch (e) { /* private mode */ }
+    applyTheme();
+  }
+  if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', applyTheme);
+  applyTheme();
 
   /** A simple form in the bottom sheet. fields: [{name,label,type,value,options,hint}] */
   function openForm({ title, fields, onSave, onDelete, deleteLabel, note }) {
@@ -808,7 +833,7 @@
     setTitle('Accounts');
     const bal = M.balances(S);
     const rows = accountsOrdered(true).map((a) =>
-      '<li><button type="button" class="item" data-acct="' + a.id + '"' + (a.parentId ? ' style="padding-left:18px"' : '') + '><span class="main"><div class="t1">' + esc(a.name) + (a.archived ? ' <span class="pill pill-gold">hidden</span>' : '') + '</div><div class="t2">' + esc((KINDS.find((k) => k[0] === a.kind) || [, ''])[1]) + (a.note ? ' · ' + esc(a.note) : '') + ' · starting ' + fmt(a.opening) + '</div></span><span class="amt money">' + fmt(bal[a.id]) + '</span></button></li>').join('');
+      '<li><button type="button" class="item" data-acct="' + a.id + '"' + (a.parentId ? ' style="padding-left:18px"' : '') + '><span class="main"><div class="t1">' + esc(a.name) + (a.archived ? ' <span class="pill pill-soft">hidden</span>' : '') + '</div><div class="t2">' + esc((KINDS.find((k) => k[0] === a.kind) || [, ''])[1]) + (a.note ? ' · ' + esc(a.note) : '') + ' · starting ' + fmt(a.opening) + '</div></span><span class="amt money">' + fmt(bal[a.id]) + '</span></button></li>').join('');
     view.innerHTML = '<a class="link small" href="#/settings">‹ Settings</a><section class="card" style="margin-top:8px"><ul class="list">' + rows + '</ul></section>' +
       '<div class="btn-row"><button type="button" class="btn primary" id="add-acct">Add account</button><button type="button" class="btn" id="add-pot">Add pot</button></div>' +
       '<p class="small muted" style="margin:12px 4px">Tap an account to rename it, set its starting balance or remove it. A pot is a labelled part of an account, like Zanaco Savings and Zanaco Tax. Balances = starting balance plus everything recorded since.</p>';
@@ -866,7 +891,7 @@
       '<li><a class="item" href="#/settings/wallet/' + w.id + '" style="text-decoration:none;color:inherit"><span class="ic" style="background:' + esc(w.color) + '"></span><span class="main"><div class="t1">' + esc(w.name) + '</div><div class="t2">' + (w.type === 'personal' ? 'Personal · always here' : 'Business · ' + (w.rules || []).map((r) => M.pct(r.bp) + ' ' + r.label).join(', ')) + '</div></span><span class="amt">›</span></a></li>').join('') +
       '</ul></section><a class="btn primary block" href="#/settings/wallet/new">Add a business wallet</a>';
   }
-  const SWATCHES = ['#0F1C38', '#D49C09', '#ACAFB6', '#000000', '#2F6F5E', '#7A3E9D', '#C2410C', '#1E6FD9'];
+  const SWATCHES = ['#1D5FD1', '#0E8C7E', '#0F1C38', '#5B6273', '#000000', '#7A3E9D', '#C2410C', '#4F6D8F'];
   let WD = null; // wallet being edited
   function viewWallet(id) {
     const isNew = id === 'new';
@@ -882,7 +907,7 @@
     const acctOpts = (cur) => accts.map((a) => '<option value="' + a.id + '"' + (a.id === cur ? ' selected' : '') + '>' + esc(L.account(a.id)) + '</option>').join('');
     let html = '<a class="link small" href="#/settings/wallets">‹ Wallets</a><section class="card" style="margin-top:8px">' +
       '<label class="f" for="wn" style="margin-top:0">Name</label><input id="wn" class="in" value="' + esc(WD.name) + '" placeholder="e.g. SnapSesh Media">' +
-      '<label class="f">Colour</label><div class="chips wrap">' + SWATCHES.map((c) => '<button type="button" class="chip" data-color="' + c + '" aria-pressed="' + (WD.color.toLowerCase() === c.toLowerCase()) + '" aria-label="Colour ' + c + '" style="width:40px;padding:0;background:' + c + ';border-color:' + (WD.color.toLowerCase() === c.toLowerCase() ? '#D49C09' : 'transparent') + ';border-width:3px"></button>').join('') +
+      '<label class="f">Colour</label><div class="chips wrap">' + SWATCHES.map((c) => '<button type="button" class="chip" data-color="' + c + '" aria-pressed="' + (WD.color.toLowerCase() === c.toLowerCase()) + '" aria-label="Colour ' + c + '" style="width:40px;padding:0;background:' + c + ';border-color:' + (WD.color.toLowerCase() === c.toLowerCase() ? 'var(--accent)' : 'transparent') + ';border-width:3px"></button>').join('') +
       '<input type="color" id="wc" value="' + esc(WD.color) + '" aria-label="Pick any colour" style="width:44px;height:38px;border:0;background:none"></div></section>';
     if (biz) {
       const valid = M.rulesValid(WD.rules);
@@ -1066,6 +1091,16 @@
       let st = await DB.load();
       if (!st) { st = M.seed(); await DB.replaceAll(st); }
       S = st; L = M.lookup(S);
+      // Bank theme: move the two wallets off the old gold/navy starting colours, unless they were changed.
+      if (!S.settings.colorsV2) {
+        const ops = [];
+        for (const [id, from, to] of [['w_snapsesh', '#d49c09', '#0E8C7E'], ['w_personal', '#0f1c38', '#1D5FD1']]) {
+          const w = S.wallets.find((x) => x.id === id);
+          if (w && String(w.color).toLowerCase() === from) ops.push({ store: 'wallets', put: Object.assign(clone(w), { color: to }) });
+        }
+        ops.push(settingsOp({ colorsV2: true }));
+        await commit(ops);
+      }
       updateBadge(); net(); render();
       DB.persist();
     } catch (e) {

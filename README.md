@@ -47,4 +47,4 @@ These check the money maths: splitting K200 into 60/100/20/20, odd amounts addin
 - `js/db.js`: saving to IndexedDB
 - `js/pdf.js`: PDF export
 - `js/app.js`: the screens
-- `styles.css`: brand colours, navy #0F1C38, gold #D49C09, grey #ACAFB6, ice white #ECF3FD
+- `styles.css`: bank theme (navy #0F1C38, bank blue #1D5FD1, grey #ACAFB6, ice white #ECF3FD) with light and dark modes. Green is money in, navy is spending, grey is transfers, blue is things to do, red is problems only.

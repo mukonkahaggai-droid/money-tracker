@@ -83,9 +83,9 @@
     ].map(([id, name, kind], i) => ({ id, name, kind, order: i }));
 
     const wallets = [
-      { id: 'w_personal', name: 'Personal', type: 'personal', color: '#0F1C38', order: 0 },
+      { id: 'w_personal', name: 'Personal', type: 'personal', color: '#1D5FD1', order: 0 },
       {
-        id: 'w_snapsesh', name: 'SnapSesh Media', type: 'business', color: '#D49C09', order: 1,
+        id: 'w_snapsesh', name: 'SnapSesh Media', type: 'business', color: '#0E8C7E', order: 1,
         incomeAccountId: 'a_airtel_wallet',
         splitCategoryIds: ['c_client'],
         rules: defaultRules(),
