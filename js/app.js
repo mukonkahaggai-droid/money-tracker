@@ -80,7 +80,7 @@
     'One more for {w}. Keep building.',
   ];
   const CHEERS_PERSONAL = ['Money in. Nice one.', 'Your pot is growing. Keep it up.'];
-  const DRAW_MS = 3200;   // time for the line to go all the way round
+  const DRAW_MS = 3600;   // time for the line to go all the way round
   const SHOW_MS = 7000;   // how long the whole thing stays
   let cheerTimer = null, cheerTurn = 0;
 
@@ -135,7 +135,7 @@
     const list = biz ? CHEERS_BUSINESS : CHEERS_PERSONAL;
     const line = list[cheerTurn++ % list.length].replace(/\{w\}/g, wallet ? wallet.name : '');
     const w = window.innerWidth, h = window.innerHeight;
-    const d = edgePath(w, h, screenShape(w, h), 3);
+    const d = edgePath(w, h, screenShape(w, h), 1.5);
     const stops = ['#FF3B6B', '#FF9F1C', '#FFE74C', '#3DDC84', '#2EC5FF', '#7B61FF', '#FF4FD8', '#FF3B6B']
       .map((c, k, arr) => '<stop offset="' + (k / (arr.length - 1)) + '" stop-color="' + c + '"/>').join('');
     const el = document.createElement('div');
@@ -146,11 +146,9 @@
       '<div class="cheer-dim"></div>' +
       '<svg class="cheer-edge" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true">' +
       '<defs><linearGradient id="cheer-rainbow" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + w + '" y2="' + h + '">' + stops + '</linearGradient>' +
-      '<filter id="cheer-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter></defs>' +
-      '<g class="cheer-hue">' +
-      '<path class="cheer-glow" d="' + d + '" stroke="url(#cheer-rainbow)" filter="url(#cheer-glow)"/>' +
+      '</defs>' +
+      '<path class="cheer-glow" d="' + d + '" stroke="url(#cheer-rainbow)"/>' +
       '<path class="cheer-line" d="' + d + '" stroke="url(#cheer-rainbow)"/>' +
-      '</g>' +
       '<path class="cheer-tip" d="' + d + '"/>' +
       '</svg>' +
       '<div class="cheer-card" role="status"><div class="cheer-amt">+' + fmt(amount) + '</div><div class="cheer-title">Let\'s go!</div><div class="cheer-line-text">' + esc(line) + '</div></div>';
@@ -159,12 +157,13 @@
     // Lengths are only known once the shape is on screen.
     const L = el.querySelector('.cheer-line').getTotalLength();
     el.querySelectorAll('.cheer-line, .cheer-glow').forEach((p) => { p.style.strokeDasharray = L; p.style.strokeDashoffset = L; });
-    const tip = el.querySelector('.cheer-tip'), TIP = 46;
+    const tip = el.querySelector('.cheer-tip'), TIP = 34;
     tip.style.strokeDasharray = TIP + ' ' + (L * 2);
     tip.style.setProperty('--tip-from', TIP + 'px');
     tip.style.setProperty('--tip-to', (TIP - L) + 'px');
     tip.style.strokeDashoffset = TIP;
-    requestAnimationFrame(() => el.classList.add('go'));
+    // Start a moment later, once the new screen has finished drawing, so the first frames don't stutter.
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => el.classList.add('go'), 120)));
 
     if (navigator.vibrate) { try { navigator.vibrate([20, 60, 30]); } catch (e) { /* not allowed */ } }
     const end = () => {
@@ -968,7 +967,7 @@
     const dark = p === 'dark' || (p === 'system' && darkQuery && darkQuery.matches);
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
     const meta = document.querySelector('meta[name=theme-color]');
-    if (meta) meta.setAttribute('content', dark ? '#7E0223' : '#0F1C38');
+    if (meta) meta.setAttribute('content', '#000000');
   }
   function setThemePref(p) {
     try { if (p === 'system') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, p); } catch (e) { /* private mode */ }
