@@ -69,6 +69,41 @@
   }
   const settingsOp = (patch) => ({ store: 'settings', put: Object.assign({}, S.settings, patch) });
 
+  // ---------- money-in celebration ----------
+  // A green line runs once around the edge of the screen, then "Let's go!" pops up in the middle.
+  // It never blocks the screen: taps go straight through, and it clears itself after about 2.6 seconds.
+  const CHEERS_BUSINESS = [
+    'Another client paid. Book the next one.',
+    '{w} is growing. Keep shooting.',
+    'Money in for {w}. Keep it coming.',
+    'That\'s the work paying off. Go get the next one.',
+    'One more for {w}. Keep building.',
+  ];
+  const CHEERS_PERSONAL = ['Money in. Nice one.', 'Your pot is growing. Keep it up.'];
+  let cheerTimer = null, cheerTurn = 0;
+  function celebrate(amount, wallet) {
+    const old = document.getElementById('cheer');
+    if (old) old.remove();
+    clearTimeout(cheerTimer);
+    const biz = wallet && wallet.type === 'business';
+    const list = biz ? CHEERS_BUSINESS : CHEERS_PERSONAL;
+    const line = list[cheerTurn++ % list.length].replace(/\{w\}/g, wallet ? wallet.name : '');
+    const w = window.innerWidth, h = window.innerHeight, inset = 4, r = 22;
+    const rw = w - inset * 2, rh = h - inset * 2;
+    const perim = Math.round(2 * (rw + rh - 4 * r) + 2 * Math.PI * r);
+    const el = document.createElement('div');
+    el.id = 'cheer';
+    el.className = 'cheer';
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML =
+      '<svg class="cheer-edge" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true">' +
+      '<rect x="' + inset + '" y="' + inset + '" width="' + rw + '" height="' + rh + '" rx="' + r + '" pathLength="' + perim + '" style="stroke-dasharray:' + perim + ';stroke-dashoffset:' + perim + '"/></svg>' +
+      '<div class="cheer-card"><div class="cheer-amt">+' + fmt(amount) + '</div><div class="cheer-title">Let\'s go!</div><div class="cheer-line">' + esc(line) + '</div></div>';
+    document.body.appendChild(el);
+    if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) { /* not allowed */ } }
+    cheerTimer = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 2600);
+  }
+
   // ---------- toast ----------
   let toastTimer = null;
   function toast(msg, opt) {
@@ -467,6 +502,7 @@
         render();
         toast(editing ? 'Changes saved' : 'Saved ' + fmt(amount), editing ? null : { undo: () => deleteTxn(txn.id, true) });
       }
+      if (!editing && txn.type === 'in') celebrate(amount, L.W[txn.walletId]);
     }
 
     draw(!editing);
