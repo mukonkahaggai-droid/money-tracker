@@ -787,7 +787,7 @@
     const dark = p === 'dark' || (p === 'system' && darkQuery && darkQuery.matches);
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
     const meta = document.querySelector('meta[name=theme-color]');
-    if (meta) meta.setAttribute('content', dark ? '#0A1222' : '#0F1C38');
+    if (meta) meta.setAttribute('content', dark ? '#7E0223' : '#0F1C38');
   }
   function setThemePref(p) {
     try { if (p === 'system') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, p); } catch (e) { /* private mode */ }
