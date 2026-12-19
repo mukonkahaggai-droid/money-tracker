@@ -1,6 +1,6 @@
 /* Offline support: the whole app is cached on first visit, so it opens with no data bundle. */
-const CACHE = 'money-tracker-v11';
-const SHELL = ['./', 'index.html', 'styles.css', 'js/model.js', 'js/db.js', 'js/pdf.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon.svg'];
+const CACHE = 'money-tracker-v12';
+const SHELL = ['./', 'index.html', 'styles.css', 'js/model.js', 'js/db.js', 'js/pdf.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
