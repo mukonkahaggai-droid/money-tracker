@@ -1,0 +1,10 @@
+{
+  "name": "money-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline personal and business money tracker in Zambian kwacha.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/model.test.js"
+  }
+}
