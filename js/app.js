@@ -135,42 +135,77 @@
     const list = biz ? CHEERS_BUSINESS : CHEERS_PERSONAL;
     const line = list[cheerTurn++ % list.length].replace(/\{w\}/g, wallet ? wallet.name : '');
     const w = window.innerWidth, h = window.innerHeight;
-    const d = edgePath(w, h, screenShape(w, h), 1.5);
-    const stops = ['#FF3B6B', '#FF9F1C', '#FFE74C', '#3DDC84', '#2EC5FF', '#7B61FF', '#FF4FD8', '#FF3B6B']
-      .map((c, k, arr) => '<stop offset="' + (k / (arr.length - 1)) + '" stop-color="' + c + '"/>').join('');
+    const d = edgePath(w, h, screenShape(w, h), 1);
+
     const el = document.createElement('div');
     el.id = 'cheer';
     el.className = 'cheer';
     el.style.setProperty('--draw', DRAW_MS + 'ms');
+    // The canvas sits above the glass card, so the card never has to re-blur a moving line.
     el.innerHTML =
       '<div class="cheer-dim"></div>' +
-      '<svg class="cheer-edge" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true">' +
-      '<defs><linearGradient id="cheer-rainbow" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + w + '" y2="' + h + '">' + stops + '</linearGradient>' +
-      '</defs>' +
-      '<path class="cheer-glow" d="' + d + '" stroke="url(#cheer-rainbow)"/>' +
-      '<path class="cheer-line" d="' + d + '" stroke="url(#cheer-rainbow)"/>' +
-      '<path class="cheer-tip" d="' + d + '"/>' +
-      '</svg>' +
-      '<div class="cheer-card" role="status"><div class="cheer-amt">+' + fmt(amount) + '</div><div class="cheer-title">Let\'s go!</div><div class="cheer-line-text">' + esc(line) + '</div></div>';
+      '<div class="cheer-card" role="status"><div class="cheer-amt">+' + fmt(amount) + '</div><div class="cheer-title">Let\'s go!</div><div class="cheer-line-text">' + esc(line) + '</div></div>' +
+      '<canvas class="cheer-edge" aria-hidden="true"></canvas>';
     document.body.appendChild(el);
 
-    // Lengths are only known once the shape is on screen.
-    const L = el.querySelector('.cheer-line').getTotalLength();
-    el.querySelectorAll('.cheer-line, .cheer-glow').forEach((p) => { p.style.strokeDasharray = L; p.style.strokeDashoffset = L; });
-    const tip = el.querySelector('.cheer-tip'), TIP = 34;
-    tip.style.strokeDasharray = TIP + ' ' + (L * 2);
-    tip.style.setProperty('--tip-from', TIP + 'px');
-    tip.style.setProperty('--tip-to', (TIP - L) + 'px');
-    tip.style.strokeDashoffset = TIP;
-    // Start a moment later, once the new screen has finished drawing, so the first frames don't stutter.
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => el.classList.add('go'), 120)));
+    // The line is drawn on a canvas, a little more each frame. Phones do this far faster than
+    // animating an SVG line, so it holds 60 frames a second.
+    const cv = el.querySelector('canvas');
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    const ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.lineJoin = 'round';
+    const path = new Path2D(d);
+    const probe = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden';
+    probe.innerHTML = '<path d="' + d + '"/>';
+    document.body.appendChild(probe);
+    const L = probe.firstChild.getTotalLength();
+    probe.remove();
+    const colours = ['#FF3B6B', '#FF9F1C', '#FFE74C', '#3DDC84', '#2EC5FF', '#7B61FF', '#FF4FD8', '#FF3B6B'];
+    // A conic rainbow runs its colours round the screen; older phones get a diagonal one.
+    const grad = ctx.createConicGradient ? ctx.createConicGradient(Math.PI / 2, w / 2, h / 2) : ctx.createLinearGradient(0, 0, w, h);
+    colours.forEach((c, k) => grad.addColorStop(k / (colours.length - 1), c));
+    const LINE = 1.5 / dpr;  // 1.5 screen pixels: as thin as stays visible
+    const TIPW = 2.2 / dpr, TIP = 26;
+    const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+    let t0 = null;
+    const frame = (now) => {
+      if (!el.isConnected) return;
+      if (t0 === null) t0 = now;
+      const p = Math.min(1, (now - t0) / DRAW_MS);
+      const len = L * ease(p);
+      ctx.clearRect(0, 0, w, h);
+      ctx.lineCap = 'butt';
+      ctx.lineWidth = LINE;
+      ctx.strokeStyle = grad;
+      ctx.setLineDash([len, L + 2]);
+      ctx.stroke(path);
+      if (p < 1) {
+        const tl = Math.min(TIP, len);
+        ctx.lineCap = 'round';
+        ctx.lineWidth = TIPW;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.setLineDash([0, Math.max(0, len - tl), tl, L + 2]);
+        ctx.stroke(path);
+        requestAnimationFrame(frame);
+      }
+    };
+
+    // Start a moment later, once the new screen has finished drawing, so the first frames are clean.
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+      el.classList.add('go');
+      requestAnimationFrame(frame);
+    }, 120)));
 
     if (navigator.vibrate) { try { navigator.vibrate([20, 60, 30]); } catch (e) { /* not allowed */ } }
     const end = () => {
       clearTimeout(cheerTimer);
       document.removeEventListener('pointerdown', end, true);
       el.classList.add('out');
-      setTimeout(() => el.remove(), 600);
+      setTimeout(() => el.remove(), 700);
     };
     setTimeout(() => document.addEventListener('pointerdown', end, true), 400);
     cheerTimer = setTimeout(end, SHOW_MS);
